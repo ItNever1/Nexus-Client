@@ -33,7 +33,9 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ${{ inputs.arch == 'intel' && 'macos-13' || 'macos-14' }}
+    # macos-14 и macos-13 выведены из эксплуатации (образы удалены 2 ноября 2026).
+    # Актуальные метки: macos-15 / macos-26 / macos-latest (arm64), macos-15-intel (Intel).
+    runs-on: ${{ inputs.arch == 'intel' && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 90
 
     # Все шаги по умолчанию выполняются в подпапке проекта

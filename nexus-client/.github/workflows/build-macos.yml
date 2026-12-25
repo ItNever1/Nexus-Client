@@ -1,0 +1,141 @@
+name: Build macOS app & DMG
+
+# Собирает настоящий .app + NEXUS-CLIENT.dmg на macOS-раннере GitHub.
+# Свой Mac для сборки не нужен — но запускать готовое приложение можно
+# только на macOS (Intel или Apple Silicon).
+#
+# Запуск: вкладка Actions → этот workflow → "Run workflow".
+
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: "Архитектура сборки"
+        type: choice
+        options: [universal, arm64, intel]
+        default: universal
+      run_tests:
+        description: "Прогнать 76 тестов Rust перед сборкой"
+        type: boolean
+        default: true
+
+  # Автосборка при пуше. Включите, если готовы расходовать минуты Actions:
+  # push:
+  #   branches: [main]
+
+# Два запуска подряд не нужны — новый отменяет предыдущий
+concurrency:
+  group: build-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Intel собираем на macOS 13 (x86_64), остальное — на macOS 14 (arm64)
+    runs-on: ${{ inputs.arch == 'intel' && 'macos-13' || 'macos-14' }}
+    timeout-minutes: 90
+
+    steps:
+      - name: Код из репозитория
+        uses: actions/checkout@v4
+
+      - name: Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin,universal-apple-darwin
+
+      - name: Кеш cargo (ускоряет повторные сборки в 2–3 раза)
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Зависимости фронтенда
+        run: npm ci || npm install
+
+      - name: Тесты движка (76)
+        if: ${{ inputs.run_tests }}
+        working-directory: src-tauri
+        run: cargo test -p nexus-core --lib
+
+      - name: Типы и сборка интерфейса
+        run: npx tsc --noEmit && npm run build
+
+      # --- Определяем, настроена ли подпись -------------------------------
+      # В `if` нельзя обращаться к secrets напрямую, поэтому выносим в шаг.
+      - name: Проверка секретов
+        id: pre
+        env:
+          CERT: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+        run: |
+          if [ -n "$CERT" ] && [ -n "$IDENTITY" ]; then
+            echo "sign=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sign=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$APPLE_ID" ] && [ -n "$CERT" ]; then
+            echo "notarize=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "notarize=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Импорт сертификата Developer ID
+        if: steps.pre.outputs.sign == 'true'
+        env:
+          CERT: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          echo "$CERT" | base64 --decode > cert.p12
+          security create-keychain -p actions build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p actions build.keychain
+          security import cert.p12 -k build.keychain -P "$CERT_PASSWORD" \
+            -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k actions build.keychain
+          rm -f cert.p12
+
+      - name: Сборка .app и DMG
+        env:
+          SIGN_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          chmod +x scripts/*.sh
+          if [ "${{ steps.pre.outputs.sign }}" = "true" ]; then
+            SIGN_ARG=(--sign "$SIGN_IDENTITY")
+          else
+            SIGN_ARG=()
+            echo "::notice::Секреты подписи не заданы — сборка будет неподписанной"
+          fi
+          case "${{ inputs.arch }}" in
+            universal) ./scripts/build-macos.sh --universal "${SIGN_ARG[@]}" ;;
+            *)         ./scripts/build-macos.sh "${SIGN_ARG[@]}" ;;
+          esac
+
+      - name: Нотаризация Apple
+        if: steps.pre.outputs.notarize == 'true'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: ./scripts/notarize.sh NEXUS-CLIENT.dmg
+
+      - name: Показать, что получилось
+        run: |
+          ls -lh NEXUS-CLIENT.dmg* || true
+          find src-tauri/target -name "Nexus Client.app" -maxdepth 5 -print -exec du -sh {} \;
+
+      - name: Артефакты (скачать отсюда)
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-client-${{ inputs.arch }}
+          retention-days: 30
+          if-no-files-found: error
+          path: |
+            NEXUS-CLIENT.dmg
+            NEXUS-CLIENT.dmg.sha256
+            src-tauri/target/**/release/bundle/macos/Nexus Client.app

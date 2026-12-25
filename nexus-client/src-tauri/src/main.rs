@@ -1,0 +1,6 @@
+// Скрываем консольное окно в релизных сборках Windows (для macOS не влияет).
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+fn main() {
+    nexus_client_lib::run()
+}

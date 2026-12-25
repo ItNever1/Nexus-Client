@@ -1,0 +1,33 @@
+[package]
+name = "nexus-core"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.77"
+description = "Core engine of Nexus Client: Minecraft installation, launching, auth, downloads, storage"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "process", "sync", "time"] }
+tokio-util = "0.7"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream", "gzip"] }
+futures = "0.3"
+sha1 = "0.10"
+hex = "0.4"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+zip = { version = "=2.2.2", default-features = false, features = ["deflate-flate2", "flate2"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+uuid = { version = "=1.11.0", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+sysinfo = "0.32"
+tracing = "0.1"
+dirs = "5"
+url = "=2.5.0"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", default-features = false, features = ["apple-native"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["full"] }

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!--
+      Entitlements для hardened runtime.
+
+      Лаунчер не работает в App Sandbox (иначе он не сможет запускать выбранную
+      пользователем Java и писать в ~/Library/Application Support).
+      Разрешения ниже — минимально необходимые:
+
+      * allow-jit / allow-unsigned-executable-memory — на случай, если JVM будет
+        запускаться как дочерний процесс со своим рантаймом без нашей подписи;
+      * network.client — загрузка манифестов Mojang и работа OAuth;
+      * files.user-selected.read-write — импорт .jar и выбор папки игры.
+    -->
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+    <key>com.apple.security.network.client</key>
+    <true/>
+    <key>com.apple.security.files.user-selected.read-write</key>
+    <true/>
+</dict>
+</plist>

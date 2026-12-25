@@ -1,0 +1,28 @@
+# зависимости
+node_modules/
+.pnp
+.pnp.js
+
+# сборка фронтенда
+dist/
+dist-ssr/
+*.local
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/
+Cargo.lock.orig
+
+# DMG и артефакты
+NEXUS-CLIENT.dmg
+NEXUS-CLIENT.dmg.sha256
+*.dmg
+*.app
+
+# системное
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
